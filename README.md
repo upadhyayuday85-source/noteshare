@@ -18,9 +18,9 @@ A notes-sharing web app for college students. Students upload their notes, class
 |---|---|
 | Frontend | HTML, CSS, JavaScript |
 | Backend | Node.js, Express |
-| Database | SQLite (better-sqlite3) |
+| Database | PostgreSQL |
 | Auth | JWT, bcryptjs |
-| File upload | Multer |
+| File upload | Multer + Cloudinary (private files) |
 
 ## Screenshots
 
@@ -46,7 +46,7 @@ A notes-sharing web app for college students. Students upload their notes, class
 3. Create a `.env` file in the `backend` folder (see `.env.example`)
 ```
    PORT=5000
-   JWT_SECRET=your_long_random_string
+   JWT_SECRET=replace-with-a-random-secret-at-least-32-characters
 ```
 4. Start the server
 ```bash
@@ -89,10 +89,8 @@ noteshare/
 
 ## Planned improvements
 
-- Admin role to remove spam notes
 - Upvotes for helpful notes
 - Profile page with "My uploads"
-- Cloud file storage and deployment
 
 ## Author
 

@@ -1,6 +1,9 @@
 const express = require('express');
 const db = require('../db');
 const auth = require('../middleware/auth');
+const rateLimit = require('../middleware/rateLimit');
+const { parseId, cleanString, parseIntInRange } = require('../utils/validate');
+const writeLimit = rateLimit({ windowMs: 60*60*1000, max: 100, message: 'Too many posts. Please try again later.' });
 
 const router = express.Router();
 
@@ -10,8 +13,9 @@ async function isAdmin(userId) {
 }
 
 // LIST DOUBTS OF A NOTE (with replies)
-router.get('/notes/:noteId/doubts', auth, async (req, res) => {
-  const note = await db.query('SELECT id FROM notes WHERE id = $1', [req.params.noteId]);
+router.get('/notes/:noteId/doubts', auth, async (req, res, next) => { try {
+  const noteId = parseId(req.params.noteId); if (!noteId) return res.status(400).json({message:'Invalid note id'});
+  const note = await db.query('SELECT id FROM notes WHERE id = $1', [noteId]);
   if (note.rows.length === 0) {
     return res.status(404).json({ message: 'Note not found' });
   }
@@ -22,8 +26,8 @@ router.get('/notes/:noteId/doubts', auth, async (req, res) => {
             users.name AS user_name
      FROM doubts JOIN users ON users.id = doubts.user_id
      WHERE doubts.note_id = $1
-     ORDER BY doubts.created_at DESC`,
-    [req.params.noteId]
+     ORDER BY doubts.created_at DESC LIMIT $2 OFFSET $3`,
+    [noteId, Math.min(parseIntInRange(req.query.limit,1,100)||50,100), ((parseIntInRange(req.query.page,1,10000)||1)-1)*(Math.min(parseIntInRange(req.query.limit,1,100)||50,100))]
   );
   const doubts = doubtsResult.rows;
   doubts.forEach((d) => (d.replies = []));
@@ -44,11 +48,12 @@ router.get('/notes/:noteId/doubts', auth, async (req, res) => {
   }
 
   res.json({ doubts });
-});
+} catch(e){next(e)} });
 
 // POST A DOUBT
-router.post('/notes/:noteId/doubts', auth, async (req, res) => {
-  const question = (req.body.question || '').trim();
+router.post('/notes/:noteId/doubts', auth, writeLimit, async (req, res, next) => { try {
+  const noteId = parseId(req.params.noteId); if (!noteId) return res.status(400).json({message:'Invalid note id'});
+  const question = cleanString(req.body.question, 1000) || '';
   if (!question) {
     return res.status(400).json({ message: 'Please write your doubt' });
   }
@@ -56,21 +61,22 @@ router.post('/notes/:noteId/doubts', auth, async (req, res) => {
     return res.status(400).json({ message: 'Doubt is too long (max 1000 characters)' });
   }
 
-  const note = await db.query('SELECT id FROM notes WHERE id = $1', [req.params.noteId]);
+  const note = await db.query('SELECT id FROM notes WHERE id = $1', [noteId]);
   if (note.rows.length === 0) {
     return res.status(404).json({ message: 'Note not found' });
   }
 
   const { rows } = await db.query(
     'INSERT INTO doubts (note_id, user_id, question) VALUES ($1, $2, $3) RETURNING id',
-    [req.params.noteId, req.user.id, question]
+    [noteId, req.user.id, question]
   );
   res.status(201).json({ message: 'Doubt posted', doubtId: rows[0].id });
-});
+} catch(e){next(e)} });
 
 // REPLY TO A DOUBT
-router.post('/doubts/:doubtId/replies', auth, async (req, res) => {
-  const answer = (req.body.answer || '').trim();
+router.post('/doubts/:doubtId/replies', auth, writeLimit, async (req, res, next) => { try {
+  const doubtId = parseId(req.params.doubtId); if (!doubtId) return res.status(400).json({message:'Invalid doubt id'});
+  const answer = cleanString(req.body.answer, 1000) || '';
   if (!answer) {
     return res.status(400).json({ message: 'Please write your reply' });
   }
@@ -78,21 +84,22 @@ router.post('/doubts/:doubtId/replies', auth, async (req, res) => {
     return res.status(400).json({ message: 'Reply is too long (max 1000 characters)' });
   }
 
-  const doubt = await db.query('SELECT id FROM doubts WHERE id = $1', [req.params.doubtId]);
+  const doubt = await db.query('SELECT id FROM doubts WHERE id = $1', [doubtId]);
   if (doubt.rows.length === 0) {
     return res.status(404).json({ message: 'Doubt not found' });
   }
 
   const { rows } = await db.query(
     'INSERT INTO replies (doubt_id, user_id, answer) VALUES ($1, $2, $3) RETURNING id',
-    [req.params.doubtId, req.user.id, answer]
+    [doubtId, req.user.id, answer]
   );
   res.status(201).json({ message: 'Reply posted', replyId: rows[0].id });
-});
+} catch(e){next(e)} });
 
 // MARK A DOUBT SOLVED / UNSOLVED (only the person who asked it)
-router.patch('/doubts/:doubtId/solved', auth, async (req, res) => {
-  const { rows } = await db.query('SELECT id, user_id FROM doubts WHERE id = $1', [req.params.doubtId]);
+router.patch('/doubts/:doubtId/solved', auth, writeLimit, async (req, res, next) => { try {
+  const doubtId = parseId(req.params.doubtId); if (!doubtId) return res.status(400).json({message:'Invalid doubt id'});
+  const { rows } = await db.query('SELECT id, user_id FROM doubts WHERE id = $1', [doubtId]);
   if (rows.length === 0) {
     return res.status(404).json({ message: 'Doubt not found' });
   }
@@ -102,11 +109,12 @@ router.patch('/doubts/:doubtId/solved', auth, async (req, res) => {
 
   await db.query('UPDATE doubts SET is_solved = NOT is_solved WHERE id = $1', [rows[0].id]);
   res.json({ message: 'Updated' });
-});
+} catch(e){next(e)} });
 
 // DELETE A DOUBT (the person who asked it, or an admin)
-router.delete('/doubts/:doubtId', auth, async (req, res) => {
-  const { rows } = await db.query('SELECT id, user_id FROM doubts WHERE id = $1', [req.params.doubtId]);
+router.delete('/doubts/:doubtId', auth, writeLimit, async (req, res, next) => { try {
+  const doubtId = parseId(req.params.doubtId); if (!doubtId) return res.status(400).json({message:'Invalid doubt id'});
+  const { rows } = await db.query('SELECT id, user_id FROM doubts WHERE id = $1', [doubtId]);
   if (rows.length === 0) {
     return res.status(404).json({ message: 'Doubt not found' });
   }
@@ -117,6 +125,6 @@ router.delete('/doubts/:doubtId', auth, async (req, res) => {
 
   await db.query('DELETE FROM doubts WHERE id = $1', [rows[0].id]);
   res.json({ message: 'Doubt deleted' });
-});
+} catch(e){next(e)} });
 
 module.exports = router;
