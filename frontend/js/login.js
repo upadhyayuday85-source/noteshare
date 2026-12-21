@@ -26,11 +26,21 @@ form.addEventListener('submit', async (e) => {
     });
     const data = await res.json();
 
-    if (!res.ok) {
+    if (!res.ok && data.mfaRequired && !body.totpCode) {
+      const code = window.prompt('Enter your 6-digit authenticator code');
+      if (code) {
+        body.totpCode = code.trim();
+        const res2 = await fetch(`${API_URL}/auth/login`, { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data2 = await res2.json();
+        if (res2.ok) { saveAuth(data2.user); window.location.href = 'home.html'; return; }
+        message.textContent = data2.message; message.className = 'message error';
+      } else { message.textContent = data.message; message.className = 'message error'; }
+    } else if (!res.ok) {
       message.textContent = data.message;
       message.className = 'message error';
     } else {
-      saveAuth(data.token, data.user);
+      saveAuth(data.user);
       window.location.href = 'home.html';
       return;
     }

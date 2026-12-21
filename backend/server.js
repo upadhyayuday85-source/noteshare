@@ -29,6 +29,7 @@ if (process.env.NODE_ENV === 'production' && allowedOrigins.length === 0) {
   process.exit(1);
 }
 app.use(cors({
+  credentials: true,
   origin(origin, cb) {
     if (!origin) return cb(null, true); // non-browser clients
     if (allowedOrigins.includes(origin)) return cb(null, true);
@@ -57,7 +58,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
     return res.status(400).json({ message: 'Invalid request body' });
   }
-  console.error(err);
+  console.error(process.env.NODE_ENV==='production' ? ('Error: '+err.message) : err);
   res.status(500).json({ message: 'Something went wrong on the server' });
 });
 
