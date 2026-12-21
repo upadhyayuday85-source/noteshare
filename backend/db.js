@@ -31,5 +31,15 @@ async function init() {
       user_id INTEGER NOT NULL REFERENCES users(id), answer TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
   `);
+  // DPDP consent / age columns (added after first release)
+  await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_birth DATE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS guardian_email TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_opt_in BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_unsubscribed_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+  `);
 }
 module.exports = { pool, init, query: (t, p) => pool.query(t, p) };

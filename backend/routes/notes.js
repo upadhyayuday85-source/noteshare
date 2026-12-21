@@ -128,6 +128,7 @@ router.get('/:id/file', auth, async (req, res, next) => {
     const { rows } = await db.query('SELECT file_public_id, original_name FROM notes WHERE id = $1', [id]);
     if (rows.length === 0) return res.status(404).json({ message: 'Note not found' });
     const signedUrl = cloudinary.url(rows[0].file_public_id, { ...fileOptions, sign_url: true, secure: true });
+    if (new URL(signedUrl).hostname !== 'res.cloudinary.com') return res.status(502).json({ message: 'Could not fetch the file right now' });
     const upstream = await fetch(signedUrl, { signal: AbortSignal.timeout(30000) });
     if (!upstream.ok || !upstream.body) {
       console.error('Cloudinary file fetch failed with status', upstream.status);

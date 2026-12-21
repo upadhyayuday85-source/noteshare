@@ -8,6 +8,7 @@
 </head>
 <body>
   <div class="card">
+    <div class="brand"><span class="brand-mark">N</span><span class="brand-name">NoteShare</span></div>
     <h1>Create account</h1>
     <p class="subtitle">Join NoteShare and share notes with your classmates</p>
 
@@ -19,7 +20,7 @@
       <input type="email" id="email" placeholder="you@example.com" required>
 
       <label for="password">Password</label>
-      <input type="password" id="password" placeholder="At least 6 characters" required>
+      <input type="password" id="password" placeholder="At least 8 characters" required>
 
       <div class="row">
         <div>
@@ -47,14 +48,34 @@
         </div>
       </div>
 
+      <label for="dateOfBirth">Date of birth</label>
+      <input type="date" id="dateOfBirth" required>
+      <p class="hint">If you are under 18, a parent or guardian must consent.</p>
+
+      <div id="guardianField" hidden>
+        <label for="guardianEmail">Parent / guardian email</label>
+        <input type="email" id="guardianEmail" placeholder="guardian@example.com">
+        <p class="hint">We record this as guardian consent for users under 18.</p>
+      </div>
+
+      <label class="check"><input type="checkbox" id="consent" required>
+        <span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> and
+        <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>, and I consent to NoteShare
+        processing my data as described there.</span></label>
+
+      <label class="check"><input type="checkbox" id="marketingOptIn">
+        <span>Email me occasional NoteShare updates (optional). You can unsubscribe at any time.</span></label>
+
       <button type="submit" id="submitBtn">Sign Up</button>
       <div id="message" class="message"></div>
     </form>
 
     <p class="switch">Already have an account? <a href="login.html">Log in</a></p>
+    <p class="switch legal-links"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a></p>
   </div>
 
   <script src="js/api.js"></script>
   <script src="js/signup.js"></script>
+  <script src="js/ui.js"></script>
 </body>
 </html>
