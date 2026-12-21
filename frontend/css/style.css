@@ -175,3 +175,108 @@ body.home-body{display:block;padding:0}
     transition-duration:.01ms!important;scroll-behavior:auto!important}
   body::before,body::after{animation:none}
 }
+
+/* ===== Micro-interactions: OTP-style animated UI (js/ui.js) ===== */
+@keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}
+  30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
+@keyframes pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.18)}100%{transform:scale(1);opacity:1}}
+@keyframes tick-circle{to{stroke-dashoffset:0}}
+@keyframes tick-check{to{stroke-dashoffset:0}}
+@keyframes ripple-out{to{transform:scale(1);opacity:0}}
+@keyframes typing-pulse{0%{box-shadow:0 0 0 0 rgba(45,212,191,.45)}100%{box-shadow:0 0 0 7px rgba(45,212,191,0)}}
+@keyframes page-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes brand-pop{0%{transform:scale(.5) rotate(-8deg);opacity:0}60%{transform:scale(1.12) rotate(2deg)}100%{transform:scale(1);opacity:1}}
+
+/* page transition in/out */
+body{animation:page-in .45s cubic-bezier(.22,.9,.3,1) backwards}
+body.page-leaving{opacity:0;transform:translateY(-12px);transition:opacity .2s ease,transform .2s ease}
+.brand-mark{animation:brand-pop .55s cubic-bezier(.22,.9,.3,1) both}
+.logo{transition:transform .2s}.logo:hover{transform:scale(1.04)}
+
+/* staggered entrances */
+.card form>*{animation:rise .5s cubic-bezier(.22,.9,.3,1) both}
+.card form>*:nth-child(1){animation-delay:.05s}.card form>*:nth-child(2){animation-delay:.1s}
+.card form>*:nth-child(3){animation-delay:.15s}.card form>*:nth-child(4){animation-delay:.2s}
+.card form>*:nth-child(5){animation-delay:.25s}.card form>*:nth-child(6){animation-delay:.3s}
+.card form>*:nth-child(7){animation-delay:.35s}.card form>*:nth-child(8){animation-delay:.4s}
+.card form>*:nth-child(9){animation-delay:.45s}.card form>*:nth-child(n+10){animation-delay:.5s}
+.content>*{animation:rise .5s cubic-bezier(.22,.9,.3,1) both}
+.content>*:nth-child(2){animation-delay:.08s}.content>*:nth-child(3){animation-delay:.16s}
+.content>*:nth-child(n+4){animation-delay:.24s}
+.notes-grid .note-card:nth-child(1){animation-delay:.03s}
+.notes-grid .note-card:nth-child(2){animation-delay:.09s}
+.notes-grid .note-card:nth-child(3){animation-delay:.15s}
+.notes-grid .note-card:nth-child(4){animation-delay:.21s}
+.notes-grid .note-card:nth-child(5){animation-delay:.27s}
+.notes-grid .note-card:nth-child(6){animation-delay:.33s}
+.notes-grid .note-card:nth-child(n+7){animation-delay:.39s}
+#doubtsList .doubt-card:nth-child(1){animation-delay:.03s}
+#doubtsList .doubt-card:nth-child(2){animation-delay:.1s}
+#doubtsList .doubt-card:nth-child(3){animation-delay:.17s}
+#doubtsList .doubt-card:nth-child(n+4){animation-delay:.24s}
+.tags .tag{animation:pop .35s cubic-bezier(.22,.9,.3,1) both}
+.tags .tag:nth-child(2){animation-delay:.06s}.tags .tag:nth-child(3){animation-delay:.12s}
+.solved-badge{animation:pop .4s cubic-bezier(.22,.9,.3,1) both}
+
+/* animated input boxes: glow, gentle scale, typing pulse, valid tick */
+input,select,textarea{transition:border-color .2s,box-shadow .25s,background .2s,transform .18s}
+input:focus,select:focus,textarea:focus{transform:scale(1.015);
+  border-color:var(--teal-bright);box-shadow:0 0 0 4px rgba(45,212,191,.18),0 6px 22px rgba(99,102,241,.3)}
+input.is-typing{animation:typing-pulse .45s ease-out}
+input.is-invalid,textarea.is-invalid{border-color:#f43f5e;box-shadow:0 0 0 4px rgba(244,63,94,.2)}
+label{transition:color .2s,transform .2s}
+label.label-active{color:var(--teal-bright);transform:translateX(2px)}
+.field-wrap{position:relative}
+.field-wrap input,.field-wrap textarea{padding-right:42px}
+.field-wrap.has-toggle input{padding-right:78px}
+.field-tick{position:absolute;right:12px;top:50%;width:20px;height:20px;margin-top:-10px;
+  opacity:0;transform:scale(.4);transition:opacity .25s,transform .3s cubic-bezier(.34,1.56,.64,1);
+  pointer-events:none}
+.field-wrap textarea+.field-tick{top:22px}
+.field-wrap.has-toggle .field-tick{right:46px}
+.field-wrap.is-valid .field-tick{opacity:1;transform:scale(1)}
+.field-tick svg{width:100%;height:100%}
+.field-tick circle{stroke:var(--teal-bright);stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151}
+.field-tick path{stroke:var(--teal-bright);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:36;stroke-dashoffset:36}
+.field-wrap.is-valid .field-tick circle{animation:tick-circle .45s ease forwards}
+.field-wrap.is-valid .field-tick path{animation:tick-check .3s .3s ease forwards}
+.field-wrap.is-valid input,.field-wrap.is-valid textarea{border-color:rgba(45,212,191,.55)}
+
+/* password show/hide toggle with icon crossfade */
+.password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:34px;height:34px;margin:0;padding:7px;border-radius:9px;background:transparent;
+  box-shadow:none;color:var(--muted);display:grid;place-items:center}
+.password-toggle:hover:not(:disabled){background:rgba(99,102,241,.18);color:#fff;
+  transform:translateY(-50%);box-shadow:none}
+.password-toggle:active:not(:disabled){transform:translateY(-50%) scale(.9)}
+.password-toggle svg{grid-area:1/1;width:20px;height:20px;transition:opacity .25s,transform .3s}
+.password-toggle .eye-closed{opacity:0;transform:rotate(-40deg) scale(.6)}
+.password-toggle.is-showing .eye-open{opacity:0;transform:rotate(40deg) scale(.6)}
+.password-toggle.is-showing .eye-closed{opacity:1;transform:none;color:var(--teal-bright)}
+
+/* error shake + success tick draw */
+.shake{animation:shake .5s cubic-bezier(.36,.07,.19,.97) both}
+.message.success{display:flex;align-items:center;gap:10px}
+.success-tick{flex:none;width:26px;height:26px;display:inline-block}
+.success-tick svg{width:100%;height:100%}
+.success-tick circle{stroke:#34d399;stroke-width:3;stroke-dasharray:151;stroke-dashoffset:151;
+  animation:tick-circle .5s ease forwards}
+.success-tick path{stroke:#34d399;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:36;stroke-dashoffset:36;animation:tick-check .35s .35s ease forwards}
+.success-tick.in-btn circle,.success-tick.in-btn path{stroke:#fff}
+
+/* button ripple + morph: loading pill, success circle, error glow */
+button,.view-btn{position:relative;overflow:hidden}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.45);
+  transform:scale(0);opacity:.7;pointer-events:none;animation:ripple-out .6s ease-out forwards}
+button{transition:transform .15s,box-shadow .2s,background-position .35s,opacity .2s,
+  width .35s cubic-bezier(.22,.9,.3,1),border-radius .35s,background .3s}
+button.is-loading{width:min(230px,100%);margin-inline:auto;border-radius:999px;opacity:.92}
+button.inline-btn.is-loading{width:auto;min-width:170px}
+button.btn-success{width:58px;height:58px;margin-inline:auto;padding:0;border-radius:50%;
+  background:linear-gradient(135deg,var(--teal),#34d399);opacity:1;
+  box-shadow:0 12px 30px rgba(52,211,153,.45);animation:pop .45s cubic-bezier(.34,1.56,.64,1) both}
+button.btn-success::after{display:none}
+button.btn-error{box-shadow:0 0 0 4px rgba(244,63,94,.45),0 10px 26px rgba(244,63,94,.35)}
+.note-card:active{transform:translateY(-2px) scale(.99)}
