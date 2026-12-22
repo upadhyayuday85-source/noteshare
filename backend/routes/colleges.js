@@ -1,22 +1,51 @@
 const express = require('express');
 const db = require('../db');
 const rateLimit = require('../middleware/rateLimit');
-const { cleanString, optionalString, parseIntInRange, escapeLike, isValidEmail } = require('../utils/validate');
+const { cleanString, optionalString, parseId, parseIntInRange, escapeLike, isValidEmail } = require('../utils/validate');
 const router = express.Router();
+const universitiesRouter = express.Router();
 const COURSES = ['B.Tech', 'BCA', 'MBA', 'Diploma'];
 
-// Public: needed on the signup page before login. Search by college,
-// city or university name.
-router.get('/', async (req, res, next) => {
+// Public: signup picks a university first, then a college inside it.
+universitiesRouter.get('/', async (req, res, next) => {
   try {
     const params = []; let where = '';
     if (req.query.search) {
       const search = cleanString(req.query.search, 100);
       if (!search) return res.status(400).json({ message: 'Search text is too long' });
       params.push(`%${escapeLike(search)}%`);
-      where = `WHERE (colleges.name ILIKE $1 ESCAPE '\\' OR colleges.city ILIKE $1 ESCAPE '\\'
-               OR universities.name ILIKE $1 ESCAPE '\\')`;
+      where = `WHERE (universities.name ILIKE $1 ESCAPE '\\' OR universities.city ILIKE $1 ESCAPE '\\')`;
     }
+    const limit = Math.min(parseIntInRange(req.query.limit, 1, 100) || 50, 100);
+    params.push(limit);
+    const { rows } = await db.query(
+      `SELECT universities.id, universities.name, universities.city, universities.state,
+              COUNT(colleges.id)::int AS college_count
+       FROM universities LEFT JOIN colleges ON colleges.university_id = universities.id
+       ${where} GROUP BY universities.id ORDER BY universities.name LIMIT $${params.length}`, params);
+    res.json({ universities: rows });
+  } catch (e) { next(e); }
+});
+
+// Public: needed on the signup page before login. Search by college,
+// city or university name; optionally only colleges of one university.
+router.get('/', async (req, res, next) => {
+  try {
+    const params = []; const conditions = [];
+    if (req.query.universityId !== undefined) {
+      const universityId = parseId(req.query.universityId);
+      if (!universityId) return res.status(400).json({ message: 'Invalid university' });
+      params.push(universityId);
+      conditions.push(`colleges.university_id = $${params.length}`);
+    }
+    if (req.query.search) {
+      const search = cleanString(req.query.search, 100);
+      if (!search) return res.status(400).json({ message: 'Search text is too long' });
+      params.push(`%${escapeLike(search)}%`);
+      conditions.push(`(colleges.name ILIKE $${params.length} ESCAPE '\\' OR colleges.city ILIKE $${params.length} ESCAPE '\\'
+               OR universities.name ILIKE $${params.length} ESCAPE '\\')`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const limit = Math.min(parseIntInRange(req.query.limit, 1, 100) || 50, 100);
     params.push(limit);
     const { rows } = await db.query(
@@ -54,4 +83,5 @@ router.post('/request', requestLimit, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 module.exports = router;
+module.exports.universitiesRouter = universitiesRouter;
 module.exports.COURSES = COURSES;

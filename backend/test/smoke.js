@@ -6,14 +6,22 @@ const bcrypt = require('bcryptjs');
 const users = new Map(); let nextUser = 1;
 const colleges = [{id:1,name:'Meerut Institute of Engineering and Technology (MIET)',city:'Meerut',state:'Uttar Pradesh',university_id:1,university_name:'AKTU'},
                   {id:2,name:'Other College',city:'Delhi',state:'Delhi',university_id:2,university_name:'DU'}];
+const universities = [{id:1,name:'AKTU',city:'Lucknow',state:'Uttar Pradesh',college_count:1},
+                      {id:2,name:'DU',city:'Delhi',state:'Delhi',college_count:1}];
 const collegeRequests = [];
 const notes = new Map([[1, { id:1, file_public_id:'x.pdf', original_name:'x.pdf', uploaded_by:999 }]]);
 const fakeDb = {
   init: async () => {}, pool: { end: async () => {} },
   query: async (sql, p=[]) => {
     if (sql.includes('WHERE colleges.id')) { const c=colleges.find(c=>c.id===p[0]); return {rows:c?[c]:[]}; }
-    if (sql.includes('FROM colleges LEFT JOIN')) { const q=String(p[0]||'').replace(/%/g,'').toLowerCase();
-      return {rows: colleges.filter(c=>!q||c.name.toLowerCase().includes(q)||c.city.toLowerCase().includes(q))}; }
+    if (sql.includes('GROUP BY universities.id')) { const m=sql.match(/ILIKE \$(\d+)/);
+      const q=m?String(p[Number(m[1])-1]||'').replace(/%/g,'').toLowerCase():'';
+      return {rows: universities.filter(u=>!q||u.name.toLowerCase().includes(q)||u.city.toLowerCase().includes(q))}; }
+    if (sql.includes('FROM colleges LEFT JOIN')) { const um=sql.match(/colleges\.university_id = \$(\d+)/);
+      const uid=um?p[Number(um[1])-1]:null;
+      const m=sql.match(/ILIKE \$(\d+)/);
+      const q=m?String(p[Number(m[1])-1]||'').replace(/%/g,'').toLowerCase():'';
+      return {rows: colleges.filter(c=>(!uid||c.university_id===uid)&&(!q||c.name.toLowerCase().includes(q)||c.city.toLowerCase().includes(q)||c.university_name.toLowerCase().includes(q)))}; }
     if (sql.includes('SELECT id FROM colleges')) { const c=colleges.find(c=>c.id===p[0]); return {rows:c?[{id:c.id}]:[]}; }
     if (sql.startsWith('INSERT INTO college_requests')) { collegeRequests.push(p); return {rows:[{id:collegeRequests.length}]}; }
     if (sql.includes('FROM college_requests')) return {rows:[]};
@@ -87,6 +95,14 @@ const app = require('../server');
   // Colleges: search, signup with college+course, invalid course/college, request
   r = await fetch(base+'/api/colleges?search=MIET'); let cj = await r.json();
   check('college search finds MIET', r.status===200 && cj.colleges.some(c=>c.name.includes('MIET')));
+  r = await fetch(base+'/api/universities?search=AKTU'); cj = await r.json();
+  check('university search finds AKTU', r.status===200 && cj.universities.some(u=>u.name==='AKTU'));
+  r = await fetch(base+'/api/colleges?universityId=1'); cj = await r.json();
+  check('colleges filtered by university', r.status===200 && cj.colleges.length===1 && cj.colleges[0].name.includes('MIET'));
+  r = await fetch(base+'/api/colleges?universityId=2&search=MIET'); cj = await r.json();
+  check('college search within wrong university empty', r.status===200 && cj.colleges.length===0);
+  r = await fetch(base+'/api/colleges?universityId=abc');
+  check('invalid universityId rejected', r.status===400);
   r = await post('/api/auth/signup',{name:'B',email:'b@test.com',password:'longenough1',year:2,consent:true,dateOfBirth:'2000-01-01',course:'B.Tech',collegeId:1});
   check('signup with college+course ok', r.status===201);
   r = await post('/api/auth/signup',{name:'C',email:'c@test.com',password:'longenough1',year:2,consent:true,dateOfBirth:'2000-01-01',course:'MBBS',collegeId:1});

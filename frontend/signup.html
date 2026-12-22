@@ -57,10 +57,15 @@
         <option>Diploma</option>
       </select>
 
-      <label for="collegeSearch">College / University</label>
-      <input type="text" id="collegeSearch" placeholder="Search your college, e.g. MIET Meerut" autocomplete="off">
+      <label for="universitySearch">University</label>
+      <input type="text" id="universitySearch" placeholder="Search your university, e.g. AKTU" autocomplete="off">
+      <select id="university" size="5" hidden></select>
+      <p class="hint" id="universityHint">First pick your university, then your college below.</p>
+
+      <label for="collegeSearch">College</label>
+      <input type="text" id="collegeSearch" placeholder="Search your college, e.g. MIET Meerut" autocomplete="off" disabled>
       <select id="college" size="5" hidden></select>
-      <p class="hint" id="collegeHint">Start typing and pick your college from the list.</p>
+      <p class="hint" id="collegeHint">Select a university first.</p>
       <label class="check"><input type="checkbox" id="collegeNotListed">
         <span>My college is not listed</span></label>
       <div id="collegeRequestFields" hidden>

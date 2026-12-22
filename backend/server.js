@@ -43,6 +43,7 @@ app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 600 }));
 app.get('/', (req, res) => res.json({ status: 'NoteShare API is running' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many login attempts. Please try again in 15 minutes.' }), require('./routes/auth'));
 app.use('/api/colleges', require('./routes/colleges'));
+app.use('/api/universities', require('./routes/colleges').universitiesRouter);
 app.use('/api/notes', require('./routes/notes'));
 app.use('/api', require('./routes/doubts'));
 
