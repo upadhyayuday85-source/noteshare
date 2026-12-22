@@ -48,6 +48,40 @@
         </div>
       </div>
 
+      <label for="course">Course</label>
+      <select id="course" required>
+        <option value="">Select course</option>
+        <option>B.Tech</option>
+        <option>BCA</option>
+        <option>MBA</option>
+        <option>Diploma</option>
+      </select>
+
+      <label for="universitySearch">University</label>
+      <input type="text" id="universitySearch" placeholder="Search your university, e.g. AKTU" autocomplete="off">
+      <select id="university" size="5" hidden></select>
+      <p class="hint" id="universityHint">First pick your university, then your college below.</p>
+
+      <label for="collegeSearch">College</label>
+      <input type="text" id="collegeSearch" placeholder="Search your college, e.g. MIET Meerut" autocomplete="off" disabled>
+      <select id="college" size="5" hidden></select>
+      <p class="hint" id="collegeHint">Select a university first.</p>
+      <label class="check"><input type="checkbox" id="collegeNotListed">
+        <span>My college is not listed</span></label>
+      <div id="collegeRequestFields" hidden>
+        <label for="requestCollegeName">College name</label>
+        <input type="text" id="requestCollegeName" placeholder="Your college name">
+        <div class="row">
+          <div><label for="requestCollegeCity">City</label>
+          <input type="text" id="requestCollegeCity" placeholder="City"></div>
+          <div><label for="requestCollegeState">State</label>
+          <input type="text" id="requestCollegeState" placeholder="State"></div>
+        </div>
+        <label for="requestUniversityName">University name (optional)</label>
+        <input type="text" id="requestUniversityName" placeholder="University name">
+        <p class="hint">We will add your college soon. You can still create your account now.</p>
+      </div>
+
       <label for="dateOfBirth">Date of birth</label>
       <input type="date" id="dateOfBirth" required>
       <p class="hint">If you are under 18, a parent or guardian must consent.</p>

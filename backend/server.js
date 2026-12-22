@@ -42,12 +42,20 @@ app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 600 }));
 
 app.get('/', (req, res) => res.json({ status: 'NoteShare API is running' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many login attempts. Please try again in 15 minutes.' }), require('./routes/auth'));
+app.use('/api/colleges', require('./routes/colleges'));
+app.use('/api/universities', require('./routes/colleges').universitiesRouter);
 app.use('/api/notes', require('./routes/notes'));
 app.use('/api', require('./routes/doubts'));
 
 app.get('/api/me', auth, async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT id, name, email, branch, year, role FROM users WHERE id = $1', [req.user.id]);
+    const { rows } = await db.query(
+      `SELECT users.id, users.name, users.email, users.branch, users.year, users.role,
+              users.course, users.college_id, colleges.name AS college_name,
+              colleges.city AS college_city, universities.name AS university_name
+       FROM users LEFT JOIN colleges ON colleges.id = users.college_id
+       LEFT JOIN universities ON universities.id = colleges.university_id
+       WHERE users.id = $1`, [req.user.id]);
     if (rows.length === 0) return res.status(401).json({ message: 'Account not found' });
     res.json({ user: rows[0] });
   } catch (e) { next(e); }

@@ -9,6 +9,8 @@ const auth = require('../middleware/auth');
 const rateLimit = require('../middleware/rateLimit');
 const { cleanString, optionalString, parseId, parseIntInRange, escapeLike } = require('../utils/validate');
 const router = express.Router();
+const { COURSES } = require('./colleges');
+const VISIBILITIES = ['college','university','everyone'];
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -24,7 +26,7 @@ const TYPES = {
 };
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10, fieldSize: 10 * 1024, parts: 12 },
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 12, fieldSize: 10 * 1024, parts: 14 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
     if (!TYPES[ext]) return cb(new Error('Only PDF, JPG and PNG files are allowed'));
@@ -48,8 +50,29 @@ async function isAdmin(userId) {
   return rows.length > 0 && rows[0].role === 'admin';
 }
 const NOTE_COLUMNS = `notes.id, notes.title, notes.subject, notes.branch, notes.semester,
-  notes.description, notes.original_name, notes.uploaded_by,
+  notes.description, notes.original_name, notes.uploaded_by, notes.visibility, notes.course,
+  notes.college_id, notes.university_id, colleges.name AS college_name,
+  universities.name AS university_name,
   to_char(notes.created_at, 'YYYY-MM-DD') AS created_at, users.name AS uploaded_by_name`;
+const NOTE_JOINS = `FROM notes JOIN users ON users.id = notes.uploaded_by
+  LEFT JOIN colleges ON colleges.id = notes.college_id
+  LEFT JOIN universities ON universities.id = notes.university_id`;
+// A viewer may see a note when it is for everyone, their own, admin, or
+// scoped to their college / university. Returns viewer profile or null.
+async function viewerProfile(userId) {
+  const { rows } = await db.query(
+    `SELECT users.id, users.role, users.college_id, colleges.university_id
+     FROM users LEFT JOIN colleges ON colleges.id = users.college_id WHERE users.id = $1`, [userId]);
+  return rows[0] || null;
+}
+function canView(note, viewer) {
+  if (!viewer) return false;
+  if (viewer.role === 'admin' || note.uploaded_by === viewer.id) return true;
+  if (!note.visibility || note.visibility === 'everyone') return true;
+  if (note.visibility === 'college') return !!viewer.college_id && note.college_id === viewer.college_id;
+  if (note.visibility === 'university') return !!viewer.university_id && note.university_id === viewer.university_id;
+  return false;
+}
 const writeLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, message: 'Too many uploads. Please try again later.' });
 
 router.post('/', auth, writeLimit, (req, res) => {
@@ -78,13 +101,26 @@ router.post('/', auth, writeLimit, (req, res) => {
       if (req.body.description && description === null) {
         return res.status(400).json({ message: 'Description is too long (max 1000 characters)' });
       }
+      const visibility = req.body.visibility ? String(req.body.visibility) : 'everyone';
+      if (!VISIBILITIES.includes(visibility))
+        return res.status(400).json({ message: 'Please select who can see this note' });
+      const course = req.body.course ? String(req.body.course) : null;
+      if (course && !COURSES.includes(course))
+        return res.status(400).json({ message: 'Please select a valid course' });
+      // College/university come from the uploader profile, never the client.
+      const viewer = await viewerProfile(req.user.id);
+      if (visibility === 'college' && !(viewer && viewer.college_id))
+        return res.status(400).json({ message: 'Add your college to your account before sharing with your college only' });
+      if (visibility === 'university' && !(viewer && viewer.university_id))
+        return res.status(400).json({ message: 'Add your college to your account before sharing with your university only' });
       const publicId = `noteshare/${crypto.randomBytes(16).toString('hex')}${ext}`;
       await uploadToCloudinary(req.file.buffer, publicId);
       const { rows } = await db.query(
-        `INSERT INTO notes (title, subject, branch, semester, description, file_public_id, original_name, uploaded_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        `INSERT INTO notes (title, subject, branch, semester, description, file_public_id, original_name, uploaded_by, college_id, university_id, course, visibility)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
         [title, subject, branch, semester, description, publicId,
-         sanitizeFilename(req.file.originalname, ext), req.user.id]);
+         sanitizeFilename(req.file.originalname, ext), req.user.id,
+         viewer ? viewer.college_id : null, viewer ? viewer.university_id : null, course, visibility]);
       res.status(201).json({ message: 'Note uploaded successfully', noteId: rows[0].id });
     } catch (e) {
       console.error('Upload failed:', e.message);
@@ -95,7 +131,12 @@ router.post('/', auth, writeLimit, (req, res) => {
 
 router.get('/', auth, async (req, res, next) => {
   try {
-    const params = []; let where = '';
+    const viewer = await viewerProfile(req.user.id);
+    const params = [req.user.id, viewer ? viewer.college_id : null, viewer ? viewer.university_id : null,
+                    viewer && viewer.role === 'admin'];
+    let where = ` AND ($4 OR notes.uploaded_by = $1 OR notes.visibility = 'everyone'
+      OR (notes.visibility = 'college' AND $2::int IS NOT NULL AND notes.college_id = $2)
+      OR (notes.visibility = 'university' AND $3::int IS NOT NULL AND notes.university_id = $3))`;
     const branch = optionalString(req.query.branch, 50);
     if (req.query.branch && !branch) return res.status(400).json({ message: 'Invalid branch filter' });
     if (branch) { params.push(branch); where += ` AND notes.branch = $${params.length}`; }
@@ -110,11 +151,21 @@ router.get('/', auth, async (req, res, next) => {
       params.push(`%${escapeLike(search)}%`);
       where += ` AND (notes.title ILIKE $${params.length} ESCAPE '\\' OR notes.subject ILIKE $${params.length} ESCAPE '\\')`;
     }
+    if (req.query.collegeId) {
+      const collegeId = parseId(req.query.collegeId);
+      if (!collegeId) return res.status(400).json({ message: 'Invalid college filter' });
+      params.push(collegeId); where += ` AND notes.college_id = $${params.length}`;
+    }
+    if (req.query.course) {
+      if (!COURSES.includes(String(req.query.course)))
+        return res.status(400).json({ message: 'Invalid course filter' });
+      params.push(String(req.query.course)); where += ` AND notes.course = $${params.length}`;
+    }
     const limit = Math.min(parseIntInRange(req.query.limit, 1, 100) || 50, 100);
     const page = parseIntInRange(req.query.page, 1, 10000) || 1;
     params.push(limit, (page - 1) * limit);
     const { rows } = await db.query(
-      `SELECT ${NOTE_COLUMNS} FROM notes JOIN users ON users.id = notes.uploaded_by
+      `SELECT ${NOTE_COLUMNS} ${NOTE_JOINS}
        WHERE TRUE ${where} ORDER BY notes.created_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`,
       params);
     res.json({ notes: rows, page, limit });
@@ -125,8 +176,10 @@ router.get('/:id/file', auth, async (req, res, next) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'Invalid note id' });
-    const { rows } = await db.query('SELECT file_public_id, original_name FROM notes WHERE id = $1', [id]);
-    if (rows.length === 0) return res.status(404).json({ message: 'Note not found' });
+    const { rows } = await db.query(
+      'SELECT file_public_id, original_name, uploaded_by, visibility, college_id, university_id FROM notes WHERE id = $1', [id]);
+    if (rows.length === 0 || !canView(rows[0], await viewerProfile(req.user.id)))
+      return res.status(404).json({ message: 'Note not found' });
     const signedUrl = cloudinary.url(rows[0].file_public_id, { ...fileOptions, sign_url: true, secure: true });
     if (new URL(signedUrl).hostname !== 'res.cloudinary.com') return res.status(502).json({ message: 'Could not fetch the file right now' });
     const upstream = await fetch(signedUrl, { signal: AbortSignal.timeout(30000) });
@@ -154,8 +207,9 @@ router.get('/:id', auth, async (req, res, next) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ message: 'Invalid note id' });
     const { rows } = await db.query(
-      `SELECT ${NOTE_COLUMNS} FROM notes JOIN users ON users.id = notes.uploaded_by WHERE notes.id = $1`, [id]);
-    if (rows.length === 0) return res.status(404).json({ message: 'Note not found' });
+      `SELECT ${NOTE_COLUMNS} ${NOTE_JOINS} WHERE notes.id = $1`, [id]);
+    if (rows.length === 0 || !canView(rows[0], await viewerProfile(req.user.id)))
+      return res.status(404).json({ message: 'Note not found' });
     res.json({ note: rows[0] });
   } catch (e) { next(e); }
 });

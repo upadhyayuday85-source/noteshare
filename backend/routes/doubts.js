@@ -12,11 +12,23 @@ async function isAdmin(userId) {
   return rows.length > 0 && rows[0].role === 'admin';
 }
 
+async function canAccessNote(noteId, userId) {
+  const { rows } = await db.query(
+    `SELECT notes.uploaded_by, notes.visibility, notes.college_id, notes.university_id,
+            users.role, users.college_id AS viewer_college_id, colleges.university_id AS viewer_university_id
+     FROM notes, users LEFT JOIN colleges ON colleges.id = users.college_id
+     WHERE notes.id = $1 AND users.id = $2`, [noteId, userId]);
+  const n = rows[0]; if (!n) return false;
+  if (n.role === 'admin' || n.uploaded_by === userId) return true;
+  if (!n.visibility || n.visibility === 'everyone') return true;
+  if (n.visibility === 'college') return !!n.viewer_college_id && n.college_id === n.viewer_college_id;
+  if (n.visibility === 'university') return !!n.viewer_university_id && n.university_id === n.viewer_university_id;
+  return false;
+}
 // LIST DOUBTS OF A NOTE (with replies)
 router.get('/notes/:noteId/doubts', auth, async (req, res, next) => { try {
   const noteId = parseId(req.params.noteId); if (!noteId) return res.status(400).json({message:'Invalid note id'});
-  const note = await db.query('SELECT id FROM notes WHERE id = $1', [noteId]);
-  if (note.rows.length === 0) {
+  if (!(await canAccessNote(noteId, req.user.id))) {
     return res.status(404).json({ message: 'Note not found' });
   }
 
@@ -61,8 +73,7 @@ router.post('/notes/:noteId/doubts', auth, writeLimit, async (req, res, next) =>
     return res.status(400).json({ message: 'Doubt is too long (max 1000 characters)' });
   }
 
-  const note = await db.query('SELECT id FROM notes WHERE id = $1', [noteId]);
-  if (note.rows.length === 0) {
+  if (!(await canAccessNote(noteId, req.user.id))) {
     return res.status(404).json({ message: 'Note not found' });
   }
 

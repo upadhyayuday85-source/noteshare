@@ -14,6 +14,9 @@ const notesList = document.getElementById('notesList');
 const searchInput = document.getElementById('search');
 const branchSelect = document.getElementById('filterBranch');
 const semesterSelect = document.getElementById('filterSemester');
+const courseSelect = document.getElementById('filterCourse');
+const collegeSearch = document.getElementById('collegeSearch');
+const collegeSelect = document.getElementById('filterCollege');
 
 async function loadUser() {
   try {
@@ -37,6 +40,8 @@ async function loadNotes() {
   if (searchInput.value.trim()) params.append('search', searchInput.value.trim());
   if (branchSelect.value) params.append('branch', branchSelect.value);
   if (semesterSelect.value) params.append('semester', semesterSelect.value);
+  if (courseSelect.value) params.append('course', courseSelect.value);
+  if (collegeSelect.value) params.append('collegeId', collegeSelect.value);
 
   try {
     const res = await fetch(`${API_URL}/notes?${params.toString()}`, {
@@ -73,7 +78,8 @@ function renderNotes(notes) {
 
     const tags = document.createElement('div');
     tags.className = 'tags';
-    [note.subject, note.branch, `Sem ${note.semester}`].forEach((text) => {
+    [note.subject, note.branch, `Sem ${note.semester}`, note.course, note.college_name,
+      note.visibility === 'college' ? 'My college only' : note.visibility === 'university' ? 'My university only' : 'Everyone'].filter(Boolean).forEach((text) => {
       const tag = document.createElement('span');
       tag.className = 'tag';
       tag.textContent = text;
@@ -155,6 +161,28 @@ searchInput.addEventListener('input', () => {
 });
 branchSelect.addEventListener('change', loadNotes);
 semesterSelect.addEventListener('change', loadNotes);
+courseSelect.addEventListener('change', loadNotes);
+collegeSelect.addEventListener('change', loadNotes);
+let collegeTimer;
+collegeSearch.addEventListener('input', () => {
+  clearTimeout(collegeTimer);
+  collegeTimer = setTimeout(async () => {
+    const q = collegeSearch.value.trim();
+    collegeSelect.innerHTML = '<option value="">All colleges</option>';
+    if (q.length < 2) { collegeSelect.hidden = true; loadNotes(); return; }
+    try {
+      const res = await fetch(`${API_URL}/colleges?search=${encodeURIComponent(q)}&limit=20`);
+      const data = await res.json();
+      (data.colleges || []).forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.name}${c.city ? ', ' + c.city : ''}`;
+        collegeSelect.appendChild(opt);
+      });
+      collegeSelect.hidden = false;
+    } catch (e) { collegeSelect.hidden = true; }
+  }, 300);
+});
 
 loadUser();
 loadNotes();

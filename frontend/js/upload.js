@@ -20,6 +20,8 @@ form.addEventListener('submit', async (e) => {
   formData.append('branch', document.getElementById('branch').value);
   formData.append('semester', document.getElementById('semester').value);
   formData.append('description', document.getElementById('description').value.trim());
+  formData.append('course', document.getElementById('course').value);
+  formData.append('visibility', document.getElementById('visibility').value);
   formData.append('file', document.getElementById('file').files[0]);
 
   try {

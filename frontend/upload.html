@@ -58,6 +58,27 @@
           </div>
         </div>
 
+        <div class="row">
+          <div>
+            <label for="course">Course</label>
+            <select id="course">
+              <option value="">Select course</option>
+              <option>B.Tech</option>
+              <option>BCA</option>
+              <option>MBA</option>
+              <option>Diploma</option>
+            </select>
+          </div>
+          <div>
+            <label for="visibility">Who can see this note?</label>
+            <select id="visibility" required>
+              <option value="everyone">Everyone</option>
+              <option value="university">My university only</option>
+              <option value="college">My college only</option>
+            </select>
+          </div>
+        </div>
+
         <label for="description">Description (optional)</label>
         <textarea id="description" rows="3" placeholder="Short description of the notes"></textarea>
 
