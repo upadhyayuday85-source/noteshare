@@ -3,7 +3,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
 const auth = require('../middleware/auth');
-const { isValidEmail, cleanString, optionalString, parseIntInRange } = require('../utils/validate');
+const { isValidEmail, cleanString, optionalString, parseIntInRange, parseId } = require('../utils/validate');
+const { COURSES } = require('./colleges');
 const { setAuthCookies, clearAuthCookies } = require('../utils/cookies');
 const totp = require('../utils/totp');
 const router = express.Router();
@@ -35,13 +36,40 @@ router.post('/signup', async (req, res, next) => {
     const guardian = String(req.body.guardianEmail || '').trim().toLowerCase();
     if (age < 18 && !isValidEmail(guardian))
       return res.status(400).json({ message: 'Users under 18 need a parent or guardian email for consent' });
+    const course = req.body.course ? String(req.body.course) : null;
+    if (course && !COURSES.includes(course))
+      return res.status(400).json({ message: 'Please select a valid course' });
+    let collegeId = null;
+    if (req.body.collegeId) {
+      collegeId = parseId(req.body.collegeId);
+      if (!collegeId) return res.status(400).json({ message: 'Please select a valid college' });
+      const found = await db.query('SELECT id FROM colleges WHERE id = $1', [collegeId]);
+      if (found.rows.length === 0) return res.status(400).json({ message: 'Please select a valid college' });
+    }
+    const reqCollege = req.body.collegeRequest;
+    let collegeRequest = null;
+    if (!collegeId && reqCollege) {
+      const rName = cleanString(reqCollege.name, 150);
+      if (!rName) return res.status(400).json({ message: 'Please enter your college name' });
+      collegeRequest = { name: rName, city: optionalString(reqCollege.city, 80),
+        state: optionalString(reqCollege.state, 80), universityName: optionalString(reqCollege.universityName, 150) };
+      if ((reqCollege.city && collegeRequest.city === null) || (reqCollege.state && collegeRequest.state === null) ||
+          (reqCollege.universityName && collegeRequest.universityName === null))
+        return res.status(400).json({ message: 'College details are too long' });
+    }
     const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     if (existing.rows.length > 0) return res.status(409).json({ message: 'This email is already registered' });
     const hash = await bcrypt.hash(password, 12);
     const { rows } = await db.query(
-      `INSERT INTO users (name,email,password_hash,branch,year,date_of_birth,guardian_email,consent_at,marketing_opt_in)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8) RETURNING id`,
-      [name, email, hash, branch, year, req.body.dateOfBirth, age < 18 ? guardian : null, req.body.marketingOptIn === true]);
+      `INSERT INTO users (name,email,password_hash,branch,year,date_of_birth,guardian_email,consent_at,marketing_opt_in,college_id,course)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,NOW(),$8,$9,$10) RETURNING id`,
+      [name, email, hash, branch, year, req.body.dateOfBirth, age < 18 ? guardian : null, req.body.marketingOptIn === true, collegeId, course]);
+    if (collegeRequest) {
+      await db.query(
+        `INSERT INTO college_requests (name, city, state, university_name, requested_by_email)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [collegeRequest.name, collegeRequest.city, collegeRequest.state, collegeRequest.universityName, email]);
+    }
     res.status(201).json({ message: 'Signup successful', userId: rows[0].id });
   } catch (e) {
     if (e.code === '23505') return res.status(409).json({ message: 'This email is already registered' });
@@ -70,8 +98,17 @@ router.post('/login', async (req, res, next) => {
       { algorithm: 'HS256', expiresIn: '1d' });
     setAuthCookies(res, token);
     // Token no longer returned to JS: it lives only in the httpOnly cookie.
+    let college = null;
+    if (user.college_id) {
+      const c = await db.query(
+        `SELECT colleges.id, colleges.name, colleges.city, universities.name AS university_name
+         FROM colleges LEFT JOIN universities ON universities.id = colleges.university_id
+         WHERE colleges.id = $1`, [user.college_id]);
+      college = c.rows[0] || null;
+    }
     res.json({ user: { id: user.id, name: user.name, email: user.email,
-      branch: user.branch, year: user.year, role: user.role, mfaEnabled: !!user.mfa_enabled } });
+      branch: user.branch, year: user.year, role: user.role, course: user.course || null,
+      college, mfaEnabled: !!user.mfa_enabled } });
   } catch (e) { next(e); }
 });
 

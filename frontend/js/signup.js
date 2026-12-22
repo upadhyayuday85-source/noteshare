@@ -27,6 +27,43 @@ dobInput.addEventListener('change', () => {
   guardianInput.required = minor;
 });
 
+const collegeSearch = document.getElementById('collegeSearch');
+const collegeSelect = document.getElementById('college');
+const collegeHint = document.getElementById('collegeHint');
+const notListed = document.getElementById('collegeNotListed');
+const requestFields = document.getElementById('collegeRequestFields');
+let collegeTimer;
+async function searchColleges() {
+  const q = collegeSearch.value.trim();
+  if (q.length < 2) { collegeSelect.hidden = true; return; }
+  try {
+    const res = await fetch(`${API_URL}/colleges?search=${encodeURIComponent(q)}&limit=20`);
+    const data = await res.json();
+    collegeSelect.innerHTML = '';
+    (data.colleges || []).forEach((c) => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = `${c.name}${c.city ? ', ' + c.city : ''}${c.university_name ? ' — ' + c.university_name : ''}`;
+      collegeSelect.appendChild(opt);
+    });
+    collegeSelect.hidden = !(data.colleges && data.colleges.length);
+    collegeHint.textContent = data.colleges && data.colleges.length
+      ? 'Pick your college from the list.'
+      : 'No college found. Tick "My college is not listed" below.';
+  } catch (e) { collegeHint.textContent = 'Could not load colleges. Please try again.'; }
+}
+collegeSearch.addEventListener('input', () => {
+  collegeSelect.value = '';
+  clearTimeout(collegeTimer);
+  collegeTimer = setTimeout(searchColleges, 300);
+});
+notListed.addEventListener('change', () => {
+  requestFields.hidden = !notListed.checked;
+  collegeSearch.disabled = notListed.checked;
+  collegeSelect.hidden = true;
+  document.getElementById('requestCollegeName').required = notListed.checked;
+});
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   message.className = 'message';
@@ -57,7 +94,30 @@ form.addEventListener('submit', async (e) => {
     return;
   }
 
+  if (!notListed.checked && !collegeSelect.value) {
+    message.textContent = 'Please search and select your college, or tick "My college is not listed".';
+    message.className = 'message error';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Sign Up';
+    return;
+  }
+  if (notListed.checked && !document.getElementById('requestCollegeName').value.trim()) {
+    message.textContent = 'Please enter your college name.';
+    message.className = 'message error';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Sign Up';
+    return;
+  }
+
   const body = {
+    course: document.getElementById('course').value,
+    collegeId: notListed.checked ? null : Number(collegeSelect.value),
+    collegeRequest: notListed.checked ? {
+      name: document.getElementById('requestCollegeName').value.trim(),
+      city: document.getElementById('requestCollegeCity').value.trim(),
+      state: document.getElementById('requestCollegeState').value.trim(),
+      universityName: document.getElementById('requestUniversityName').value.trim(),
+    } : null,
     name: document.getElementById('name').value.trim(),
     email: document.getElementById('email').value.trim(),
     password: document.getElementById('password').value,
